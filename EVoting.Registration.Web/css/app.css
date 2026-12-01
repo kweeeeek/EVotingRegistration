@@ -1085,6 +1085,20 @@ input[type='password']:focus-visible {
   gap: 0.5rem;
   margin-top: 0.25rem;
 }
+/* "Choose the election" (several Representative elections open together): one full-width button per election. */
+.dialog-choices {
+  display: grid;
+  gap: 0.5rem;
+}
+.btn-choice {
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0.625rem 1rem;
+}
+.btn-choice-detail {
+  color: var(--ink-soft);
+}
 .lock-user {
   color: var(--ink-soft);
 }

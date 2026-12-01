@@ -283,10 +283,27 @@ export function createApi({ base, sameOrigin, getToken, fetchFn, timeoutMs = 150
       return t;
     },
 
-    /** GET events/current. { ok, event } where event is null when no election is open. */
-    async getCurrentEvent({ signal } = {}) {
+    /**
+     * GET events/current. { ok, event } where event is null when no election is open.
+     * Several Representative elections open together (409 MULTIPLE_OPEN): { ok, event, raw, choices } - `choices` lists them, `event`
+     * is the one with id `chosenEventId` (the desk's choice) or null while the desk has not chosen.
+     */
+    async getCurrentEvent({ signal, chosenEventId = null } = {}) {
       const r = await send('GET', CURRENT_EVENT_PATH, { signal });
       if (!r.ok) {
+        if (r.failure.kind === FailureKind.Conflict && r.failure.code === 'MULTIPLE_OPEN') {
+          let list = null;
+          try {
+            list = JSON.parse(r.text).events;
+          } catch {
+            /* not usable: handled below */
+          }
+          const raws = Array.isArray(list) ? list.filter((e) => normalizeEvent(e)) : [];
+          if (raws.length < 2) return { ok: false, failure: new ApiFailure(FailureKind.Protocol, 'The list of open elections was not usable.') };
+          const choices = raws.map(normalizeEvent);
+          const i = choices.findIndex((e) => e.eventId === chosenEventId);
+          return i < 0 ? { ok: true, event: null, raw: null, choices } : { ok: true, event: choices[i], raw: raws[i], choices };
+        }
         if (r.failure.kind === FailureKind.NotFound) {
           // Only the API's own "no election is open" answer is a 404 with its error envelope; a 404 from a proxy is a wrong address.
           if (isApiErrorEnvelope(r.text)) return { ok: true, event: null };

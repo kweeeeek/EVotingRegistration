@@ -18,9 +18,9 @@ import { EligibilityKind, eligibilityHeadline, eligibilityReason, formatDateTime
 import { buildSlipModel, clearPrintArea, printSlip } from './slip.js';
 import { BannerActions, composeBanners } from './banners.js';
 import { h, setChildren } from './ui/dom.js';
-import { createConfirmDialog, createLockDialog } from './ui/dialogs.js';
+import { createChoiceDialog, createConfirmDialog, createLockDialog } from './ui/dialogs.js';
 import { createLoginView } from './ui/login.js';
-import { createBannerList, createTopbar } from './ui/topbar.js';
+import { createBannerList, createTopbar, describeElection } from './ui/topbar.js';
 import { createSearchPanel } from './ui/search-panel.js';
 import { createDetailPanel } from './ui/detail-panel.js';
 import { createRecentBar, createRecordsDialog } from './ui/records-ui.js';
@@ -159,7 +159,7 @@ export function start({ config: override, root = document.getElementById('app'),
     sameOrigin: liveApi.sameOrigin,
     login: (u, p, o) => liveApi.login(u, p, o),
     ping: (o) => liveApi.ping(o),
-    getCurrentEvent: (o) => (offline.api ? offline.api.getCurrentEvent(o) : liveApi.getCurrentEvent(o)),
+    getCurrentEvent: (o) => (offline.api ? offline.api.getCurrentEvent(o) : liveApi.getCurrentEvent({ ...o, chosenEventId: app.chosenEventId })),
     // online, the election on screen and the desk go with every search and issue: "already issued" and the desk's list are per election
     searchMembers: (q, b, o) => (offline.api ? offline.api.searchMembers(q, b, o) : liveApi.searchMembers(q, b, { ...o, eventId: app.event?.eventId })),
     markQrIssued: (id, o) => (offline.api ? offline.api.markQrIssued(id, o) : liveApi.markQrIssued(id, { ...o, eventId: app.event?.eventId, deskNo: app.deskNo })),
@@ -172,7 +172,9 @@ export function start({ config: override, root = document.getElementById('app'),
   const app = {
     deskNo: null, // the registration desk chosen at sign-in (1..deskCount)
     event: null,
-    eventStatus: 'unknown', // unknown | open | none | error
+    eventStatus: 'unknown', // unknown | open | none | error | choose (several elections open, the desk has not chosen)
+    chosenEventId: null, // the desk's choice while several Representative elections are open together
+    openChoices: null, // those elections (null while one or none is open)
     eventMessage: '',
     search: IDLE_SEARCH,
     selectedId: null,
@@ -193,9 +195,10 @@ export function start({ config: override, root = document.getElementById('app'),
   });
 
   const confirm = createConfirmDialog();
+  const chooser = createChoiceDialog();
   const lockDialog = createLockDialog({ onUnlock: (password) => auth.unlock(password).then(describeUnlock), onSignOut: () => signOut() });
   const login = createLoginView({ onSignIn, onChangePassword: (n, c) => onChangePassword(n, c), onCancelChange: () => { pendingChange = null; }, deskCount: cfg.deskCount });
-  const topbar = createTopbar({ onRefresh: () => refreshEvent({ manual: true }), onLock: () => auth.lock('manual'), onSignOut: () => signOut(), onDeskList: () => deskList.open() });
+  const topbar = createTopbar({ onRefresh: () => refreshEvent({ manual: true }), onLock: () => auth.lock('manual'), onSignOut: () => signOut(), onDeskList: () => deskList.open(), onChooseElection: () => chooseElection() });
   const deskList = createDeskListDialog({ onRefresh: () => refreshDeskList() });
   const banners = createBannerList({ onAction: onBannerAction, onDismiss: (key) => { app.dismissed.add(key); render(); } });
   const searchPanel = createSearchPanel({
@@ -229,7 +232,7 @@ export function start({ config: override, root = document.getElementById('app'),
   const offlineBar = createOfflineBar({ onPrepare: () => prepareOffline(), onImport: () => importPackage() });
   const importDialog = createImportDialog({ describe: describePackage });
   offlineBar.el.hidden = true;
-  setChildren(root, topbar.el, offlineBar.el, banners.el, login.el, desk, confirm.el, lockDialog.el, recordsDialog.el, importDialog.el, deskList.el);
+  setChildren(root, topbar.el, offlineBar.el, banners.el, login.el, desk, confirm.el, chooser.el, lockDialog.el, recordsDialog.el, importDialog.el, deskList.el);
   topbar.el.hidden = true;
 
   // ── rendering ───────────────────────────────────────────────────────────────────────────────────────
@@ -269,7 +272,7 @@ export function start({ config: override, root = document.getElementById('app'),
       busy: offline.busy,
     });
 
-    topbar.update({ event: app.event, eventStatus: app.eventStatus, connectivity: c, displayName: a.displayName || a.username, deskNo: app.deskNo });
+    topbar.update({ event: app.event, eventStatus: app.eventStatus, connectivity: c, displayName: a.displayName || a.username, deskNo: app.deskNo, severalOpen: !!app.openChoices });
     const rows = app.search.members;
     const selected = rows.find((m) => m.memberId === app.selectedId) ?? null;
     searchPanel.update({ search: app.search, selectedId: app.selectedId });
@@ -482,9 +485,16 @@ export function start({ config: override, root = document.getElementById('app'),
     app.notice = { kind: 'info', text: 'Preparing for offline: downloading the member list…' };
     scheduleRender();
     try {
-      const ev = await liveApi.getCurrentEvent();
+      const ev = await liveApi.getCurrentEvent({ chosenEventId: app.chosenEventId });
       if (!ev.ok || !ev.event) {
-        app.notice = { kind: 'error', text: ev.ok ? 'No election is open, so there is nothing to prepare. Import a Registration package from USB instead.' : `The election could not be read: ${ev.failure.message}` };
+        app.notice = {
+          kind: 'error',
+          text: !ev.ok
+            ? `The election could not be read: ${ev.failure.message}`
+            : ev.choices
+              ? 'More than one election is open. Choose the election first (Change election), then prepare again.'
+              : 'No election is open, so there is nothing to prepare. Import a Registration package from USB instead.',
+        };
         return;
       }
       const roster = await liveApi.getRoster(ev.event.branchIds, { eventId: ev.event.eventId }); // "already issued" of THIS election
@@ -562,6 +572,7 @@ export function start({ config: override, root = document.getElementById('app'),
     app.extraBanners = [];
     clearPrintArea();
     confirm.cancel();
+    chooser.cancel();
     recordsDialog.close();
     deskList.clear();
     blankDesk();
@@ -638,7 +649,9 @@ export function start({ config: override, root = document.getElementById('app'),
     if (r.ok) {
       const previousId = app.event ? app.event.eventId : null;
       app.event = r.event;
-      app.eventStatus = r.event ? 'open' : 'none';
+      app.openChoices = r.choices ?? null;
+      app.eventStatus = r.event ? 'open' : r.choices ? 'choose' : 'none';
+      if (r.choices && !r.event) queueMicrotask(() => chooseElection());
       app.eventMessage = '';
       const nextId = r.event ? r.event.eventId : null;
       if (eventSeen && nextId !== previousId) onElectionChanged(r.event);
@@ -653,6 +666,19 @@ export function start({ config: override, root = document.getElementById('app'),
       app.eventMessage = r.failure.message;
     }
     scheduleRender();
+  }
+
+  /** Several elections are open: the desk says which one it serves (its members' branches belong to that one). */
+  async function chooseElection() {
+    if (chooser.isOpen || !app.openChoices || auth.state.status !== AuthStatus.SignedIn) return;
+    const value = await chooser.ask({
+      title: 'Choose the election',
+      message: 'More than one election is open. Choose the election this registration desk serves.',
+      choices: app.openChoices.map((e) => ({ value: e.eventId, label: e.title, detail: describeElection(e).join(' · ') })),
+    });
+    if (value == null) return;
+    app.chosenEventId = value;
+    await refreshEvent({ manual: true });
   }
 
   function onElectionChanged(event) {
