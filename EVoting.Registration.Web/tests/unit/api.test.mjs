@@ -384,6 +384,40 @@ describe('the open election', () => {
     assert.match(r.failure.message, /did not recognise the current-election address/);
   });
 
+  // Several Representative elections open together (API option Events:AllowConcurrentRepresentative): 409 MULTIPLE_OPEN with the list.
+  const repA = { ...wire, eventId: 11, title: 'Rep Assembly 1', branches: [{ branchId: 1 }] };
+  const repB = { ...wire, eventId: 12, title: 'Rep Assembly 2', branches: [{ branchId: 2 }] };
+  const several = () => jsonResponse(409, { error: 'More than one election is open. Choose the election.', code: 'MULTIPLE_OPEN', events: [repA, repB] });
+
+  test('several open and none chosen: no election yet, the choices are listed', async () => {
+    const r = await setup({ handler: several }).api.getCurrentEvent();
+    assert.equal(r.ok, true);
+    assert.equal(r.event, null);
+    assert.deepEqual(r.choices.map((e) => e.eventId), [11, 12]);
+    assert.deepEqual(r.choices[1].branchIds, [2]);
+  });
+
+  test('several open and one chosen: that election, with its raw answer for the offline list', async () => {
+    const r = await setup({ handler: several }).api.getCurrentEvent({ chosenEventId: 12 });
+    assert.equal(r.event.eventId, 12);
+    assert.equal(r.event.title, 'Rep Assembly 2');
+    assert.equal(r.raw.eventId, 12);
+    assert.equal(r.choices.length, 2);
+  });
+
+  test('the chosen election is no longer among the open ones: back to choosing', async () => {
+    const r = await setup({ handler: several }).api.getCurrentEvent({ chosenEventId: 99 });
+    assert.equal(r.event, null);
+    assert.equal(r.choices.length, 2);
+  });
+
+  test('a MULTIPLE_OPEN answer without a usable list is a protocol problem, other conflicts stay failures', async () => {
+    let r = await setup({ handler: () => jsonResponse(409, { error: 'x', code: 'MULTIPLE_OPEN', events: [repA] }) }).api.getCurrentEvent();
+    assert.equal(r.failure.kind, FailureKind.Protocol);
+    r = await setup({ handler: () => jsonResponse(409, { error: 'x', code: 'SOMETHING_ELSE' }) }).api.getCurrentEvent();
+    assert.equal(r.failure.kind, FailureKind.Conflict);
+  });
+
   test('an answer that is not an election is a protocol problem', async () => {
     for (const body of [{}, [], { eventId: 0 }]) {
       const ctx = setup({ handler: () => jsonResponse(200, body) });

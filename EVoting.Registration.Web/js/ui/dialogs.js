@@ -161,3 +161,64 @@ export function createLockDialog({ onUnlock, onSignOut }) {
     },
   };
 }
+
+/**
+ * One of several answers (the elections open now). Resolves the chosen value, or null for Cancel / Esc / a newer question.
+ * Each choice is its own button: a click or Enter picks it, nothing is pre-selected.
+ */
+export function createChoiceDialog() {
+  let pending = null;
+  let titleEl;
+  let bodyEl;
+  let listEl;
+
+  const dialog = h(
+    'dialog',
+    { class: 'dialog dialog-confirm', 'aria-labelledby': 'choice-title' },
+    h(
+      'form',
+      { method: 'dialog', class: 'dialog-form', onsubmit: (e) => e.preventDefault() },
+      (titleEl = h('h2', { id: 'choice-title', class: 'dialog-title' })),
+      (bodyEl = h('div', { class: 'dialog-body' })),
+      (listEl = h('div', { class: 'dialog-choices' })),
+      h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => settle(null) }, 'Cancel')),
+    ),
+  );
+
+  function settle(value) {
+    const p = pending;
+    pending = null;
+    if (dialog.open) dialog.close();
+    if (p) p(value);
+  }
+
+  dialog.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    settle(null);
+  });
+
+  return {
+    el: dialog,
+    get isOpen() {
+      return pending !== null;
+    },
+    ask({ title, message, choices }) {
+      if (pending) settle(null);
+      setText(titleEl, title);
+      setChildren(bodyEl, [h('p', null, message)]);
+      setChildren(
+        listEl,
+        choices.map((c) =>
+          h('button', { type: 'button', class: 'btn btn-choice', onclick: () => settle(c.value) }, h('strong', null, c.label), c.detail ? h('span', { class: 'btn-choice-detail' }, c.detail) : null),
+        ),
+      );
+      return new Promise((resolve) => {
+        pending = resolve;
+        if (!dialog.open) dialog.showModal();
+      });
+    },
+    cancel() {
+      if (pending) settle(null);
+    },
+  };
+}

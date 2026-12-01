@@ -30,7 +30,7 @@ export function describeConnection(c) {
   return { kind: 'connecting', text: 'Connecting…', detail: '' };
 }
 
-export function createTopbar({ onRefresh, onLock, onSignOut, onDeskList = () => {} }) {
+export function createTopbar({ onRefresh, onLock, onSignOut, onDeskList = () => {}, onChooseElection = () => {} }) {
   let titleEl;
   let detailEl;
   let pillEl;
@@ -38,6 +38,7 @@ export function createTopbar({ onRefresh, onLock, onSignOut, onDeskList = () => 
   let userEl;
   let deskEl;
   let deskBtn;
+  let chooseBtn;
 
   titleEl = h('p', { class: 'election-title' }, 'No election is open');
   detailEl = h('p', { class: 'election-detail' });
@@ -59,6 +60,7 @@ export function createTopbar({ onRefresh, onLock, onSignOut, onDeskList = () => 
       h(
         'div',
         { class: 'topbar-buttons' },
+        (chooseBtn = h('button', { type: 'button', class: 'btn btn-small', hidden: true, title: 'More than one election is open: choose the one this desk serves', onclick: () => onChooseElection() }, 'Change election')),
         (deskBtn = h('button', { type: 'button', class: 'btn btn-small', title: 'Who received a QR at this desk in this election', onclick: () => onDeskList() }, 'Issued at this desk')),
         h('button', { type: 'button', class: 'btn btn-quiet btn-small', title: 'Look at the election again (F5)', onclick: () => onRefresh() }, 'Refresh'),
         h('button', { type: 'button', class: 'btn btn-quiet btn-small', title: 'Hide the member list until you sign in again', onclick: () => onLock() }, 'Lock'),
@@ -69,8 +71,12 @@ export function createTopbar({ onRefresh, onLock, onSignOut, onDeskList = () => 
 
   return {
     el,
-    update({ event, eventStatus, connectivity, displayName, deskNo = null }) {
-      setText(titleEl, event ? event.title : eventStatus === 'none' ? 'No election is open' : eventStatus === 'error' ? 'Election unknown' : 'Looking for the open election…');
+    update({ event, eventStatus, connectivity, displayName, deskNo = null, severalOpen = false }) {
+      setText(
+        titleEl,
+        event ? event.title : eventStatus === 'choose' ? 'Choose the election' : eventStatus === 'none' ? 'No election is open' : eventStatus === 'error' ? 'Election unknown' : 'Looking for the open election…',
+      );
+      chooseBtn.hidden = !severalOpen;
       const parts = describeElection(event);
       setChildren(
         detailEl,
