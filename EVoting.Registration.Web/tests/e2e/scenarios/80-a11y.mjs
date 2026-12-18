@@ -145,7 +145,7 @@ test('a11y: notices across the top - no election, offline, a different election'
 test('a11y: the offline banner and the "election changed" note', async ({ page, stub }) => {
   await signedIn(page);
   stub.state.event = { ...stub.state.event, eventId: 8, title: 'Special Assembly 2026' };
-  await eventually(async () => (await page.locator('.banner-info .banner-title').count()) > 0, { timeout: 6000, message: 'the election-changed note' });
+  await eventually(async () => (await page.locator('.toast .toast-title').count()) > 0, { timeout: 6000, message: 'the election-changed note' });
   await audit(page, 'banner-election-changed');
   stub.state.down = true;
   await eventually(async () => (await pillText(page)) === 'Offline', { timeout: 8000, message: 'Offline' });

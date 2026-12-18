@@ -8,7 +8,7 @@
 // This file and js/offline/sw-register.js are the only files of the page allowed to use these browser features (tools/lint.mjs).
 // When a file is added to the page, add it to PAGE_FILES (tests/unit/offline.test.mjs checks the list against the folder).
 
-const CACHE = 'evoting-registration-page-v2';
+const CACHE = 'evoting-registration-page-v3';
 
 const PAGE_FILES = [
   './',
@@ -43,6 +43,7 @@ const PAGE_FILES = [
   './js/ui/offline-ui.js',
   './js/ui/records-ui.js',
   './js/ui/search-panel.js',
+  './js/ui/toasts.js',
   './js/ui/topbar.js',
 ];
 

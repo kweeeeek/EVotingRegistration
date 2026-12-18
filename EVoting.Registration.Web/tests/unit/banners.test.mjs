@@ -88,8 +88,7 @@ describe('offline', () => {
     assert.equal(b.key, 'offline');
     assert.equal(b.title, 'Offline - QR codes cannot be issued');
     assert.ok(b.detail.startsWith(`The server has not answered since ${formatTime(new Date(since))}. `), b.detail);
-    assert.match(b.detail, /works only while the server answers/);
-    assert.match(b.detail, /Windows Registration station can keep working offline/);
+    assert.match(b.detail, /cannot be searched or issued a QR until it is back/);
     assert.equal(b.severity, Severity.Warning);
     assert.equal(b.canDismiss, false);
   });

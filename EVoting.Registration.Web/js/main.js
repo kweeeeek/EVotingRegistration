@@ -19,6 +19,7 @@ import { buildSlipModel, clearPrintArea, printSlip } from './slip.js';
 import { BannerActions, composeBanners } from './banners.js';
 import { h, setChildren } from './ui/dom.js';
 import { createChoiceDialog, createConfirmDialog, createLockDialog } from './ui/dialogs.js';
+import { createToasts } from './ui/toasts.js';
 import { createLoginView } from './ui/login.js';
 import { createBannerList, createTopbar, describeElection } from './ui/topbar.js';
 import { createSearchPanel } from './ui/search-panel.js';
@@ -195,6 +196,7 @@ export function start({ config: override, root = document.getElementById('app'),
   });
 
   const confirm = createConfirmDialog();
+  const toasts = createToasts();
   const chooser = createChoiceDialog();
   const lockDialog = createLockDialog({ onUnlock: (password) => auth.unlock(password).then(describeUnlock), onSignOut: () => signOut() });
   const login = createLoginView({ onSignIn, onChangePassword: (n, c) => onChangePassword(n, c), onCancelChange: () => { pendingChange = null; }, deskCount: cfg.deskCount });
@@ -232,7 +234,7 @@ export function start({ config: override, root = document.getElementById('app'),
   const offlineBar = createOfflineBar({ onPrepare: () => prepareOffline(), onImport: () => importPackage() });
   const importDialog = createImportDialog({ describe: describePackage });
   offlineBar.el.hidden = true;
-  setChildren(root, topbar.el, offlineBar.el, banners.el, login.el, desk, confirm.el, chooser.el, lockDialog.el, recordsDialog.el, importDialog.el, deskList.el);
+  setChildren(root, topbar.el, offlineBar.el, banners.el, login.el, desk, confirm.el, chooser.el, lockDialog.el, recordsDialog.el, importDialog.el, deskList.el, toasts.el);
   topbar.el.hidden = true;
 
   // ── rendering ───────────────────────────────────────────────────────────────────────────────────────
@@ -260,7 +262,10 @@ export function start({ config: override, root = document.getElementById('app'),
     );
 
     offlineBar.el.hidden = !signedIn || !cfg.offlineMode;
-    if (!signedIn) return; // while locked or signed out, no member data is drawn
+    if (!signedIn) {
+      toasts.clear(); // while locked or signed out, no member data is drawn - notices name members
+      return;
+    }
 
     offlineBar.update({
       offlineSession: a.offline,
@@ -273,6 +278,11 @@ export function start({ config: override, root = document.getElementById('app'),
     });
 
     topbar.update({ event: app.event, eventStatus: app.eventStatus, connectivity: c, displayName: a.displayName || a.username, deskNo: app.deskNo, severalOpen: !!app.openChoices });
+    // a notice that needs no answer floats at the top right and closes itself; one with buttons stays in the panel
+    if (app.notice && !app.notice.actions?.length) {
+      toasts.show(app.notice);
+      app.notice = null;
+    }
     const rows = app.search.members;
     const selected = rows.find((m) => m.memberId === app.selectedId) ?? null;
     searchPanel.update({ search: app.search, selectedId: app.selectedId });
@@ -310,7 +320,7 @@ export function start({ config: override, root = document.getElementById('app'),
     if (!app.extraBanners.some((b) => b.key === 'offline-back')) {
       app.extraBanners = [
         ...app.extraBanners,
-        { key: 'offline-back', title: 'The server answers again', detail: 'Press Lock and type your password: the desk then works online again and sends the QR issuances made offline.' },
+        { key: 'offline-back', title: 'The server answers again', detail: 'Press Lock and type your password to work online and send the QR issuances made offline.' },
       ];
       scheduleRender();
     }
@@ -417,14 +427,11 @@ export function start({ config: override, root = document.getElementById('app'),
         for (const rec of records.list({ mode: 'recent', includeAcknowledged: true })) {
           if (rec.offline && rec.state === RecordState.Confirmed) records.update(rec.id, { offline: false, message: 'Issued offline; the server has it now.' });
         }
-        app.extraBanners = [
-          ...app.extraBanners.filter((b) => b.key !== 'offline-sent'),
-          {
-            key: 'offline-sent',
-            title: `Sent to the server: ${r.sent} QR issuance${r.sent === 1 ? '' : 's'} made offline`,
-            detail: r.unknown.length > 0 ? `${r.unknown.length} member(s) are no longer known to the server (removed or deactivated) and were left out.` : 'They carry the time they were issued on this PC.',
-          },
-        ];
+        toasts.show({
+          kind: r.unknown.length > 0 ? 'warning' : 'success',
+          title: `Sent to the server: ${r.sent} QR issuance${r.sent === 1 ? '' : 's'} made offline`,
+          text: r.unknown.length > 0 ? `${r.unknown.length} member(s) left out: no longer known to the server.` : undefined,
+        });
       }
     } finally {
       sending = false;
@@ -492,8 +499,8 @@ export function start({ config: override, root = document.getElementById('app'),
           text: !ev.ok
             ? `The election could not be read: ${ev.failure.message}`
             : ev.choices
-              ? 'More than one election is open. Choose the election first (Change election), then prepare again.'
-              : 'No election is open, so there is nothing to prepare. Import a Registration package from USB instead.',
+              ? 'Several elections are open. Choose one first (Change election).'
+              : 'No election is open. Import a Registration package from USB instead.',
         };
         return;
       }
@@ -516,7 +523,7 @@ export function start({ config: override, root = document.getElementById('app'),
   async function importPackage() {
     const desk = await getDesk({ create: true });
     if (!desk || !offline.session || offline.busy) {
-      app.notice = { kind: 'error', text: 'Sign in again on this PC first (the package is stored with your password).' };
+      app.notice = { kind: 'error', text: 'Sign in again on this PC first: the package is stored with your password.' };
       scheduleRender();
       return;
     }
@@ -570,6 +577,7 @@ export function start({ config: override, root = document.getElementById('app'),
     app.notice = null;
     app.slip = null;
     app.extraBanners = [];
+    toasts.clear();
     clearPrintArea();
     confirm.cancel();
     chooser.cancel();
@@ -688,13 +696,7 @@ export function start({ config: override, root = document.getElementById('app'),
     app.notice = null;
     app.slip = null;
     clearPrintArea();
-    app.extraBanners = [
-      {
-        key: `election-${event ? event.eventId : 'none'}`,
-        title: event ? `The open election is now "${event.title}"` : 'The election is closed',
-        detail: 'The search was cleared. Records of this session still list the election they were made under.',
-      },
-    ];
+    toasts.show({ kind: 'info', title: event ? `The open election is now "${event.title}"` : 'The election is closed', text: 'The search was cleared.' });
   }
 
   // ── searching and choosing ─────────────────────────────────────────────────────────────────────────
@@ -842,7 +844,7 @@ export function start({ config: override, root = document.getElementById('app'),
     const name = res.record ? res.record.memberName : row.memberName;
 
     if (res.duplicate && res.issued) {
-      app.notice = { kind: 'info', text: `A QR for ${name} was just issued. Use "Print again" if the slip did not come out.` };
+      app.notice = { kind: 'info', text: `A QR for ${name} was just issued. No slip? Use "Print again".` };
       return;
     }
     if (res.duplicate) {
@@ -878,7 +880,7 @@ export function start({ config: override, root = document.getElementById('app'),
     search.patchMember(record.memberId, { qrIssuedAt: record.issuedAtUtc });
     if (record.offline) refreshWaiting(); // the strip counts what waits to be sent
     app.notice = record.offline
-      ? { kind: 'success', text: `QR issued for ${record.memberName} OFFLINE. Saved on this PC; the server gets it when the desk is online again.` }
+      ? { kind: 'success', text: `QR issued for ${record.memberName} OFFLINE. The server gets it when the desk is back online.` }
       : { kind: 'success', text: `QR issued for ${record.memberName}. Confirmed by the server.` };
     printRecord(record.id, { reprint: false });
     if (deskList.isOpen) refreshDeskList();
