@@ -78,9 +78,18 @@ export async function searchStatus(page) {
   return (await page.locator('#search-status').textContent()).trim();
 }
 
+/** The notice in the panel (one with buttons), else the text of the newest floating notification. */
 export async function noticeText(page) {
   const n = page.locator('.notice');
-  return (await n.isVisible()) ? (await n.locator('.notice-text').textContent()).trim() : null;
+  if (await n.isVisible()) return (await n.locator('.notice-text').textContent()).trim();
+  const t = page.locator('.toast').first();
+  if (!(await t.count())) return null;
+  const text = t.locator('.toast-text');
+  return ((await text.count()) ? await text.textContent() : await t.locator('.toast-title').textContent()).trim();
+}
+
+export async function toastTitles(page) {
+  return page.locator('.toast .toast-title').allTextContents();
 }
 
 export async function waitForNotice(page, pattern, timeout = 5000) {

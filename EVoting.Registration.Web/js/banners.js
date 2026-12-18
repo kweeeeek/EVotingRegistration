@@ -74,7 +74,7 @@ export function composeBanners(input) {
       key: 'offline',
       severity: Severity.Warning,
       title: 'Offline - QR codes cannot be issued',
-      detail: `${since}This web version works only while the server answers, so members cannot be searched or issued a QR until it is back. The Windows Registration station can keep working offline.`,
+      detail: `${since}Members cannot be searched or issued a QR until it is back.`,
       canDismiss: false,
     });
   }
@@ -98,8 +98,8 @@ export function composeBanners(input) {
       title: `${plural(needAttention, 'QR issuance record')} need${needAttention === 1 ? 's' : ''} attention`,
       detail:
         needAttention === 1
-          ? 'The server did not record it, or did not answer. No slip was printed for it. Open the review list and decide what to do.'
-          : 'The server did not record them, or did not answer. No slip was printed for them. Open the review list and decide what to do with each one.',
+          ? 'The server did not record it, or did not answer. No slip was printed for it. Open Review to decide.'
+          : 'The server did not record them, or did not answer. No slip was printed for them. Open Review to decide.',
       canDismiss: false,
       actionKey: BannerActions.ReviewRecords,
       actionText: 'Review',

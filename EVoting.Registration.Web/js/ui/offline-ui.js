@@ -15,7 +15,7 @@ export function describeOffline({ offlineSession, info, waiting, canPrepare, onl
     return {
       kind: 'offline',
       title: 'OFFLINE MODE',
-      detail: `Working without the server, from ${from}. Slips are printed now; the server gets the issuances when this desk is online and you sign in again.${wait}`,
+      detail: `Working without the server, from ${from}. The server gets the issuances when you are online and sign in again.${wait}`,
     };
   }
   if (info && !info.expired) {
@@ -26,7 +26,7 @@ export function describeOffline({ offlineSession, info, waiting, canPrepare, onl
     };
   }
   const why = info && info.expired ? 'The offline preparation on this PC has expired.' : 'This PC is not prepared for offline work.';
-  const how = !online ? '' : canPrepare ? ' Press "Prepare for offline" before going to a venue with no signal.' : ' Open the election, or import a Registration package from USB.';
+  const how = !online ? '' : canPrepare ? ' Press "Prepare for offline" before going to a no-signal venue.' : ' Open the election, or import a Registration package from USB.';
   return { kind: 'none', title: 'Not ready for offline', detail: `${why}${how}${wait}` };
 }
 

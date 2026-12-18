@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from '../framework.mjs';
 import { EVENT } from '../stub-api.mjs';
 import { PASSWORD } from '../harness.mjs';
-import { bannerTitles, eventually, pillText, resultRows, signedIn, sleep, typeInSearch, waitForNotice, waitForResults } from '../ui.mjs';
+import { bannerTitles, eventually, toastTitles, pillText, resultRows, signedIn, sleep, typeInSearch, waitForNotice, waitForResults } from '../ui.mjs';
 
 async function find(page, text) {
   await typeInSearch(page, text);
@@ -174,13 +174,13 @@ test('session: a different election opening while staff work clears the search a
   await typeInSearch(page, 'dela');
   await waitForResults(page, (r) => r.length === 3);
   stub.state.event = { ...EVENT, eventId: 8, title: 'Special Assembly 2026', branches: [{ branchId: 1 }] };
-  await eventually(async () => (await bannerTitles(page)).some((t) => t === 'The open election is now "Special Assembly 2026"'), { timeout: 6000, message: 'the election-changed note' });
+  await eventually(async () => (await toastTitles(page)).some((t) => t === 'The open election is now "Special Assembly 2026"'), { timeout: 6000, message: 'the election-changed note' });
   assert.equal((await resultRows(page)).length, 0);
   assert.equal(await page.locator('#search-input').inputValue(), '');
   assert.equal(await page.locator('.election-title').textContent(), 'Special Assembly 2026');
   assert.match(await page.locator('.election-detail').textContent(), /1 participating branch$/);
-  await page.locator('.banner-info').getByRole('button', { name: 'Dismiss' }).click();
-  assert.equal(await page.locator('.banner-info').count(), 0);
+  await page.locator('.toast').getByRole('button', { name: 'Close notification' }).first().click();
+  assert.equal(await page.locator('.toast').count(), 0);
 }, { config: { eventRefreshSeconds: 1 } });
 
 test('session: no election open - the banner offers "Check again", and F5 asks the server without reloading the page', async ({ page, stub }) => {

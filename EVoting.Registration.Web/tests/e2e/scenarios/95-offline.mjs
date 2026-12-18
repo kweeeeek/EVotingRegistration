@@ -67,7 +67,7 @@ test('offline: prepare online, sign in with the server down, issue (slip ISSUED 
   await typeInSearch(page, 'A0001');
   await waitForResults(page, (rows) => rows.length === 1);
   await page.keyboard.press('Enter');
-  await waitForNotice(page, /OFFLINE\. Saved on this PC/, 15000);
+  await waitForNotice(page, /OFFLINE\. The server gets it when the desk is back online\./, 15000);
   const printed = await prints(page);
   assert.equal(printed.length, 1, 'the slip is printed at once');
   assert.ok(printed[0].text.includes('ISSUED OFFLINE') && printed[0].text.includes('A0001'), printed[0].text);
